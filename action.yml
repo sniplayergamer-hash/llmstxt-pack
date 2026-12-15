@@ -1,5 +1,8 @@
 name: "llmstxt-pack"
-description: "Deterministically generate and validate token-budgeted llms.txt v2 and llms-full.txt from local docs with zero API keys."
+description: 'Deterministically generate and validate token-budgeted llms.txt and llms-full.txt from local docs.'
+branding:
+  icon: 'file-text'
+  color: 'purple'
 inputs:
   docs-dir:
     description: "Directory containing Markdown/MDX docs"
