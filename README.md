@@ -7,7 +7,7 @@ Built for VitePress, Docusaurus, MkDocs, Mintlify, and plain Markdown repositori
 ## Quickstart
 
 ```bash
-npx llmstxt-pack ./docs --base-url https://docs.example.com --max-tokens 32000 --check-links
+npx github:sniplayergamer-hash/llmstxt-pack ./docs --base-url https://docs.example.com --max-tokens 32000 --check-links
 ```
 
 Outputs:
