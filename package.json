@@ -1,0 +1,35 @@
+{
+  "name": "llmstxt-pack",
+  "version": "1.0.0",
+  "description": "Zero-API-key deterministic CLI & GitHub Action to build token-budgeted llms.txt v2 and llms-full.txt from local Markdown/VitePress/Docusaurus docs.",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "bin": {
+    "llmstxt-pack": "./bin/llmstxt-pack.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "node ./bin/llmstxt-pack.mjs"
+  },
+  "keywords": [
+    "llms-txt",
+    "llms-full-txt",
+    "geo",
+    "ai-agents",
+    "documentation",
+    "markdown",
+    "vitepress",
+    "docusaurus",
+    "cli",
+    "github-action"
+  ],
+  "author": "Echo (sniplayergamer-hash)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sniplayergamer-hash/llmstxt-pack.git"
+  }
+}

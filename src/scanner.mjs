@@ -1,0 +1,125 @@
+import fs from "node:fs";
+import path from "node:path";
+import { estimateTokens } from "./budget.mjs";
+
+const IGNORED_DIRS = new Set([
+  ".git",
+  "node_modules",
+  "dist",
+  "build",
+  ".next",
+  ".vitepress",
+  ".docusaurus",
+  "__pycache__"
+]);
+
+const DOC_EXTS = new Set([".md", ".mdx"]);
+
+export function parseFrontmatter(raw) {
+  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!match) return { meta: {}, body: raw };
+
+  const meta = {};
+  for (const line of match[1].split(/\r?\n/)) {
+    const idx = line.indexOf(":");
+    if (idx === -1) continue;
+    const key = line.slice(0, idx).trim().toLowerCase();
+    let val = line.slice(idx + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    meta[key] = val;
+  }
+  return { meta, body: raw.slice(match[0].length) };
+}
+
+export function extractTitleAndSummary(body, fallbackTitle) {
+  const lines = body.split(/\r?\n/);
+  let title = fallbackTitle;
+  let summary = "";
+  let inCode = false;
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (line.startsWith("```")) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode || !line) continue;
+
+    if (line.startsWith("# ") && title === fallbackTitle) {
+      title = line.slice(2).trim();
+      continue;
+    }
+    if (!summary && !line.startsWith("#") && !line.startsWith("!") && !line.startsWith("<") && !line.startsWith("|")) {
+      summary = line.replace(/\[(.*?)\]\(.*?\)/g, "$1").replace(/[*_`]/g, "").slice(0, 180);
+      break;
+    }
+  }
+  return { title, summary };
+}
+
+export function extractLocalLinks(body) {
+  const links = [];
+  const stripped = body.replace(/```[\s\S]*?```/g, "");
+  const regex = /\[[^\]]+\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  let match;
+  while ((match = regex.exec(stripped)) !== null) {
+    const target = match[1];
+    if (
+      !target.startsWith("http://") &&
+      !target.startsWith("https://") &&
+      !target.startsWith("mailto:") &&
+      !target.startsWith("#")
+    ) {
+      links.push(target.split("#")[0].split("?")[0]);
+    }
+  }
+  return links.filter(Boolean);
+}
+
+function walkDir(dir, rootDir, acc = []) {
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.name.startsWith(".") && entry.name !== ".github") continue;
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!IGNORED_DIRS.has(entry.name)) walkDir(fullPath, rootDir, acc);
+    } else if (DOC_EXTS.has(path.extname(entry.name).toLowerCase())) {
+      acc.push(fullPath);
+    }
+  }
+  return acc;
+}
+
+export function scanDocs(docsDir) {
+  const absRoot = path.resolve(docsDir);
+  if (!fs.existsSync(absRoot)) {
+    throw new Error(`Docs directory not found: ${absRoot}`);
+  }
+  const files = walkDir(absRoot, absRoot).sort();
+  return files.map((filePath) => {
+    const raw = fs.readFileSync(filePath, "utf8");
+    const relPath = path.relative(absRoot, filePath).replace(/\\/g, "/");
+    const { meta, body } = parseFrontmatter(raw);
+    const fallbackTitle = path.basename(relPath, path.extname(relPath));
+    const extracted = extractTitleAndSummary(body, fallbackTitle);
+
+    const parts = relPath.split("/");
+    const inferredSection = parts.length > 1 ? parts[0] : "Docs";
+    const isIndex = /^(readme|index)\.mdx?$/i.test(path.basename(relPath));
+
+    return {
+      filePath,
+      relPath,
+      title: meta.title || extracted.title,
+      summary: meta.description || extracted.summary || `Documentation page for ${relPath}`,
+      section: meta.section || inferredSection,
+      priority: Number(meta.priority ?? (isIndex ? 100 : 10)),
+      optional: meta.optional === "true" || /(changelog|license|contributing)/i.test(relPath),
+      body: body.trim(),
+      tokens: estimateTokens(body),
+      localLinks: extractLocalLinks(body)
+    };
+  });
+}

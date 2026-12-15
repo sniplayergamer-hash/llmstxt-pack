@@ -1,0 +1,38 @@
+name: "llmstxt-pack"
+description: "Deterministically generate and validate token-budgeted llms.txt v2 and llms-full.txt from local docs with zero API keys."
+inputs:
+  docs-dir:
+    description: "Directory containing Markdown/MDX docs"
+    required: false
+    default: "docs"
+  out-dir:
+    description: "Output directory for llms.txt and llms-full.txt"
+    required: false
+    default: "."
+  base-url:
+    description: "Base URL prefix for generated links"
+    required: false
+    default: ""
+  max-tokens:
+    description: "Token budget for core docs before moving overflow to Optional"
+    required: false
+    default: "32000"
+  check-links:
+    description: "Fail if broken local links exist"
+    required: false
+    default: "true"
+  check-drift:
+    description: "Fail if committed llms.txt is stale"
+    required: false
+    default: "false"
+runs:
+  using: "composite"
+  steps:
+    - name: Run llmstxt-pack
+      shell: bash
+      run: |
+        FLAGS=""
+        if [ "${{ inputs.check-links }}" = "true" ]; then FLAGS="$FLAGS --check-links"; fi
+        if [ "${{ inputs.check-drift }}" = "true" ]; then FLAGS="$FLAGS --check"; fi
+        if [ -n "${{ inputs.base-url }}" ]; then FLAGS="$FLAGS --base-url ${{ inputs.base-url }}"; fi
+        node "${{ github.action_path }}/bin/llmstxt-pack.mjs" "${{ inputs.docs-dir }}" --out "${{ inputs.out-dir }}" --max-tokens "${{ inputs.max-tokens }}" $FLAGS

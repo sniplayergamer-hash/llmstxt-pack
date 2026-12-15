@@ -1,0 +1,14 @@
+# llmstxt-pack
+
+> Zero-API-key deterministic CLI & GitHub Action to build token-budgeted llms.txt v2 and llms-full.txt from local Markdown/VitePress/Docusaurus docs.
+
+## Core Documentation
+
+- [README](README.md): Quickstart, CLI flags, GitHub Action setup, and comparison with hosted crawlers.
+- [CLI Entrypoint](bin/llmstxt-pack.mjs): Command-line options including --max-tokens, --check-links, and --check drift mode.
+- [GitHub Action](action.yml): Drop-in CI workflow action definition.
+
+## Optional
+
+- [Tests](test/llmstxt-pack.test.mjs): Built-in Node test suite covering frontmatter, token budgets, broken links, and CI drift checks.
+- [License](LICENSE): MIT license.
