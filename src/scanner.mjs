@@ -77,7 +77,6 @@ function stripCodeBlocksAndSpans(markdown) {
         fence = m[1][0];
         continue;
       }
-      // Remove inline code spans (`...` or ``...``)
       out.push(line.replace(/(`+)[^`]*?\1/g, ""));
     } else {
       const closeRe = fence === "`" ? /^`{3,}\s*$/ : /^~{3,}\s*$/;
@@ -89,24 +88,41 @@ function stripCodeBlocksAndSpans(markdown) {
   return out.join("\n");
 }
 
+function isLocalTarget(target) {
+  return (
+    target &&
+    !target.startsWith("http://") &&
+    !target.startsWith("https://") &&
+    !target.startsWith("mailto:") &&
+    !target.startsWith("tel:") &&
+    !target.startsWith("data:") &&
+    !target.startsWith("#")
+  );
+}
+
 export function extractLocalLinks(body) {
   const links = [];
   const stripped = stripCodeBlocksAndSpans(body);
-  const regex = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+
+  // 1. Inline links and images: [text](target) and ![alt](target)
+  const inlineRegex = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
   let match;
-  while ((match = regex.exec(stripped)) !== null) {
+  while ((match = inlineRegex.exec(stripped)) !== null) {
     const target = match[1];
-    if (
-      !target.startsWith("http://") &&
-      !target.startsWith("https://") &&
-      !target.startsWith("mailto:") &&
-      !target.startsWith("tel:") &&
-      !target.startsWith("data:") &&
-      !target.startsWith("#")
-    ) {
+    if (isLocalTarget(target)) {
       links.push(target.split("#")[0].split("?")[0]);
     }
   }
+
+  // 2. Reference-style link definitions: [ref]: target "optional title"
+  const refDefRegex = /^[ \t]{0,3}\[[^\]]+\]:[ \t]*<?([^>\s]+)>?(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/gm;
+  while ((match = refDefRegex.exec(stripped)) !== null) {
+    const target = match[1];
+    if (isLocalTarget(target)) {
+      links.push(target.split("#")[0].split("?")[0]);
+    }
+  }
+
   return links.filter(Boolean);
 }
 

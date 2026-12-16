@@ -1,4 +1,4 @@
-import { partitionByBudget } from "./budget.mjs";
+import { estimateTokens, partitionByBudget } from "./budget.mjs";
 
 function titleCase(str) {
   return str
@@ -11,6 +11,10 @@ function buildUrl(relPath, baseUrl) {
   return `${baseUrl.replace(/\/+$/, "")}/${relPath.replace(/^\/+/, "")}`;
 }
 
+function renderFullDocBlock(doc, baseUrl) {
+  return ["---", `Source: ${buildUrl(doc.relPath, baseUrl)}`, `Title: ${doc.title}`, "---", "", doc.body, ""].join("\n");
+}
+
 export function generateLlmsFiles(docs, options = {}) {
   const {
     title = "Documentation",
@@ -19,7 +23,13 @@ export function generateLlmsFiles(docs, options = {}) {
     maxTokens = 32000
   } = options;
 
-  const { core, optional, usedTokens } = partitionByBudget(docs, maxTokens);
+  const fullHeader = `# ${title}\n\n> ${summary}\n`;
+  const overheadTokens = estimateTokens(fullHeader);
+
+  const { core, optional } = partitionByBudget(docs, maxTokens, {
+    overheadTokens,
+    getDocTokens: (doc) => estimateTokens(renderFullDocBlock(doc, baseUrl))
+  });
 
   const grouped = new Map();
   for (const doc of core) {
@@ -47,17 +57,19 @@ export function generateLlmsFiles(docs, options = {}) {
 
   const fullLines = [`# ${title}`, "", `> ${summary}`, ""];
   for (const doc of core) {
-    fullLines.push(`---`, `Source: ${buildUrl(doc.relPath, baseUrl)}`, `Title: ${doc.title}`, `---`, "", doc.body, "");
+    fullLines.push(renderFullDocBlock(doc, baseUrl));
   }
+
+  const llmsFullTxt = fullLines.join("\n").trim() + "\n";
 
   return {
     llmsTxt: indexLines.join("\n").trim() + "\n",
-    llmsFullTxt: fullLines.join("\n").trim() + "\n",
+    llmsFullTxt,
     stats: {
       totalDocs: docs.length,
       coreDocs: core.length,
       optionalDocs: optional.length,
-      coreTokens: usedTokens,
+      coreTokens: estimateTokens(llmsFullTxt),
       maxTokens
     }
   };

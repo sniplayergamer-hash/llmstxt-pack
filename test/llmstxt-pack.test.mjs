@@ -34,6 +34,35 @@ test("strictly enforces --max-tokens even when the first doc exceeds budget", ()
   assert.equal(optional[0].relPath, "big.md");
 });
 
+test("accounts for llms-full.txt header and per-file wrapper overhead across 40 tiny files", () => {
+  const docs = [];
+  for (let i = 1; i <= 40; i++) {
+    docs.push({
+      relPath: `p${i}.md`,
+      title: `Page ${i}`,
+      summary: `Short ${i}`,
+      section: "Docs",
+      priority: 10,
+      optional: false,
+      body: `Hi ${i}.`,
+      tokens: estimateTokens(`Hi ${i}.`)
+    });
+  }
+  const res = generateLlmsFiles(docs, { title: "Tiny", summary: "Tiny docs.", maxTokens: 100 });
+  const actualTokens = estimateTokens(res.llmsFullTxt);
+  assert.ok(actualTokens <= 100, `Actual llms-full.txt tokens (${actualTokens}) exceeded strict cap 100`);
+  assert.ok(res.stats.coreDocs > 0 && res.stats.optionalDocs > 0);
+});
+
+test("warns on stderr when 0 docs fit within --max-tokens", () => {
+  const dir = makeTmpDir();
+  const out = makeTmpDir();
+  fs.writeFileSync(path.join(dir, "huge.md"), "# Huge\n\n" + "word ".repeat(300), "utf8");
+  const res = spawnSync(process.execPath, [BIN_PATH, dir, "--out", out, "--max-tokens", "50"], { encoding: "utf8" });
+  assert.equal(res.status, 0);
+  assert.match(res.stderr, /Warning: 0 docs fit within --max-tokens 50/i);
+});
+
 test("rejects invalid --max-tokens values instead of silently disabling cap", () => {
   const dir = makeTmpDir();
   fs.writeFileSync(path.join(dir, "index.md"), "# Hello\n\nWorld\n", "utf8");
@@ -83,13 +112,23 @@ test("link checker ignores inline/fenced code links and resolves VitePress .html
   assert.deepEqual(broken, [], `Unexpected false-positive broken links: ${JSON.stringify(broken)}`);
 });
 
-test("link checker still catches genuinely broken local links", () => {
+test("link checker catches broken inline and reference-style local links", () => {
   const dir = makeTmpDir();
-  fs.writeFileSync(path.join(dir, "index.md"), "# Home\n\nSee [Missing](./does-not-exist.md).\n", "utf8");
+  fs.writeFileSync(
+    path.join(dir, "index.md"),
+    [
+      "# Home",
+      "",
+      "See [Missing](./does-not-exist.md) and [RefLink][missing-ref].",
+      "",
+      "[missing-ref]: ./broken-ref.md"
+    ].join("\n"),
+    "utf8"
+  );
   const docs = scanDocs(dir);
   const broken = checkBrokenLinks(docs, dir);
-  assert.equal(broken.length, 1);
-  assert.equal(broken[0].target, "./does-not-exist.md");
+  assert.equal(broken.length, 2);
+  assert.deepEqual(broken.map((b) => b.target).sort(), ["./broken-ref.md", "./does-not-exist.md"]);
 });
 
 test("--check detects body content drift in llms-full.txt even when llms.txt index is unchanged", () => {
@@ -100,11 +139,9 @@ test("--check detects body content drift in llms-full.txt even when llms.txt ind
 
   execFileSync(process.execPath, [BIN_PATH, dir, "--out", out, "--title", "Demo"], { encoding: "utf8" });
 
-  // Passes right after generation
   const okRun = spawnSync(process.execPath, [BIN_PATH, dir, "--out", out, "--title", "Demo", "--check"], { encoding: "utf8" });
   assert.equal(okRun.status, 0, okRun.stderr);
 
-  // Modify body content only (title & summary stay identical -> llms.txt unchanged, llms-full.txt changed!)
   fs.writeFileSync(docPath, "# Guide\n\nIntro paragraph.\n\nUPDATED body details.\n", "utf8");
   const driftRun = spawnSync(process.execPath, [BIN_PATH, dir, "--out", out, "--title", "Demo", "--check"], { encoding: "utf8" });
   assert.notEqual(driftRun.status, 0, "Expected --check to fail when llms-full.txt drifts");

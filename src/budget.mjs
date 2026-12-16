@@ -10,16 +10,19 @@ export function estimateTokens(text) {
   return Math.max(1, Math.round((wordLike * 1.3 + charEstimate) / 2));
 }
 
-export function partitionByBudget(docs, maxTokens) {
+export function partitionByBudget(docs, maxTokens, options = {}) {
   if (maxTokens !== undefined && maxTokens !== null) {
     if (typeof maxTokens !== "number" || !Number.isFinite(maxTokens) || !Number.isInteger(maxTokens) || maxTokens < 1) {
       throw new RangeError(`maxTokens must be a positive integer, got: ${maxTokens}`);
     }
   }
 
+  const overheadTokens = typeof options.overheadTokens === "number" ? options.overheadTokens : 0;
+  const getDocTokens = typeof options.getDocTokens === "function" ? options.getDocTokens : (d) => d.tokens;
+
   const core = [];
   const optional = [];
-  let usedTokens = 0;
+  let usedTokens = overheadTokens;
 
   const sorted = [...docs].sort((a, b) => {
     if (a.optional !== b.optional) return a.optional ? 1 : -1;
@@ -32,11 +35,12 @@ export function partitionByBudget(docs, maxTokens) {
       optional.push(doc);
       continue;
     }
-    if (maxTokens > 0 && usedTokens + doc.tokens > maxTokens) {
+    const cost = getDocTokens(doc);
+    if (maxTokens > 0 && usedTokens + cost > maxTokens) {
       optional.push({ ...doc, movedByBudget: true });
     } else {
       core.push(doc);
-      usedTokens += doc.tokens;
+      usedTokens += cost;
     }
   }
 

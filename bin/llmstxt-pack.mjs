@@ -130,6 +130,12 @@ Options:
     process.exit(1);
   }
 
+  if (result.stats.coreDocs === 0 && result.stats.optionalDocs > 0) {
+    console.error(
+      `Warning: 0 docs fit within --max-tokens ${opts.maxTokens}; all ${result.stats.optionalDocs} doc(s) were moved to Optional and llms-full.txt contains only the header.`
+    );
+  }
+
   const outDir = path.resolve(opts.outDir);
   const llmsPath = path.join(outDir, "llms.txt");
   const fullPath = path.join(outDir, "llms-full.txt");
