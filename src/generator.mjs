@@ -6,9 +6,14 @@ function titleCase(str) {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+function encodeRelPath(relPath) {
+  return relPath.split("/").map((seg) => encodeURIComponent(seg)).join("/");
+}
+
 function buildUrl(relPath, baseUrl) {
-  if (!baseUrl) return relPath;
-  return `${baseUrl.replace(/\/+$/, "")}/${relPath.replace(/^\/+/, "")}`;
+  const encoded = encodeRelPath(relPath);
+  if (!baseUrl) return encoded;
+  return `${baseUrl.replace(/\/+$/, "")}/${encoded.replace(/^\/+/, "")}`;
 }
 
 function renderFullDocBlock(doc, baseUrl) {
