@@ -115,7 +115,7 @@ export function extractLocalLinks(body) {
   }
 
   // 2. Reference-style link definitions: [ref]: target "optional title"
-  const refDefRegex = /^[ \t]{0,3}\[[^\]]+\]:[ \t]*<?([^>\s]+)>?(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/gm;
+  const refDefRegex = /^[ \t]{0,3}\[(?!\^)[^\]]+\]:[ \t]*<?([^>\s]+)>?(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/gm;
   while ((match = refDefRegex.exec(stripped)) !== null) {
     const target = match[1];
     if (isLocalTarget(target)) {

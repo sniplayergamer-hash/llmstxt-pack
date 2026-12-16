@@ -163,3 +163,15 @@ test("generated llms.txt validates cleanly and repo itself passes --check and --
   const v = validateLlmsTxt(llms);
   assert.equal(v.valid, true, v.errors.join("; "));
 });
+
+test("link checker ignores Markdown footnote definitions like [^1]: Footnote text", () => {
+  const dir = makeTmpDir();
+  fs.writeFileSync(
+    path.join(dir, "notes.md"),
+    "# Notes\n\nSome claim[^1].\n\n[^1]: Footnote explanation text.\n",
+    "utf8"
+  );
+  const docs = scanDocs(dir);
+  const broken = checkBrokenLinks(docs, dir);
+  assert.deepEqual(broken, []);
+});

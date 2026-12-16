@@ -1,4 +1,4 @@
-import { estimateTokens, partitionByBudget } from "./budget.mjs";
+import { estimateTokens } from "./budget.mjs";
 
 function titleCase(str) {
   return str
@@ -23,13 +23,39 @@ export function generateLlmsFiles(docs, options = {}) {
     maxTokens = 32000
   } = options;
 
-  const fullHeader = `# ${title}\n\n> ${summary}\n`;
-  const overheadTokens = estimateTokens(fullHeader);
+  if (maxTokens !== undefined && maxTokens !== null) {
+    if (typeof maxTokens !== "number" || !Number.isFinite(maxTokens) || !Number.isInteger(maxTokens) || maxTokens < 1) {
+      throw new RangeError(`maxTokens must be a positive integer, got: ${maxTokens}`);
+    }
+  }
 
-  const { core, optional } = partitionByBudget(docs, maxTokens, {
-    overheadTokens,
-    getDocTokens: (doc) => estimateTokens(renderFullDocBlock(doc, baseUrl))
+  const sorted = [...docs].sort((a, b) => {
+    if (a.optional !== b.optional) return a.optional ? 1 : -1;
+    if (a.priority !== b.priority) return b.priority - a.priority;
+    return a.relPath.localeCompare(b.relPath);
   });
+
+  const core = [];
+  const optional = [];
+  const fullLines = [`# ${title}`, "", `> ${summary}`, ""];
+  let currentFull = fullLines.join("\n").trim() + "\n";
+
+  for (const doc of sorted) {
+    if (doc.optional) {
+      optional.push(doc);
+      continue;
+    }
+    const block = renderFullDocBlock(doc, baseUrl);
+    const candidateLines = [...fullLines, block];
+    const candidateFull = candidateLines.join("\n").trim() + "\n";
+    if (maxTokens > 0 && estimateTokens(candidateFull) > maxTokens) {
+      optional.push({ ...doc, movedByBudget: true });
+    } else {
+      core.push(doc);
+      fullLines.push(block);
+      currentFull = candidateFull;
+    }
+  }
 
   const grouped = new Map();
   for (const doc of core) {
@@ -55,21 +81,14 @@ export function generateLlmsFiles(docs, options = {}) {
     indexLines.push("");
   }
 
-  const fullLines = [`# ${title}`, "", `> ${summary}`, ""];
-  for (const doc of core) {
-    fullLines.push(renderFullDocBlock(doc, baseUrl));
-  }
-
-  const llmsFullTxt = fullLines.join("\n").trim() + "\n";
-
   return {
     llmsTxt: indexLines.join("\n").trim() + "\n",
-    llmsFullTxt,
+    llmsFullTxt: currentFull,
     stats: {
       totalDocs: docs.length,
       coreDocs: core.length,
       optionalDocs: optional.length,
-      coreTokens: estimateTokens(llmsFullTxt),
+      coreTokens: estimateTokens(currentFull),
       maxTokens
     }
   };
