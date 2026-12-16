@@ -14,6 +14,7 @@ const IGNORED_DIRS = new Set([
 ]);
 
 const DOC_EXTS = new Set([".md", ".mdx"]);
+const OPTIONAL_BASENAME_RE = /^(changelog|changes|history|license|licence|contributing|code_of_conduct|security)(\.mdx?)?$/i;
 
 export function parseFrontmatter(raw) {
   const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
@@ -41,7 +42,7 @@ export function extractTitleAndSummary(body, fallbackTitle) {
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
-    if (line.startsWith("```")) {
+    if (line.startsWith("```") || line.startsWith("~~~")) {
       inCode = !inCode;
       continue;
     }
@@ -59,10 +60,39 @@ export function extractTitleAndSummary(body, fallbackTitle) {
   return { title, summary };
 }
 
+/**
+ * Strip fenced code blocks (``` and ~~~) and inline code spans (`...`)
+ * so example Markdown links inside code are not treated as real links.
+ */
+function stripCodeBlocksAndSpans(markdown) {
+  const lines = markdown.split(/\r?\n/);
+  const out = [];
+  let fence = null;
+
+  for (const line of lines) {
+    const trimmed = line.trimStart();
+    if (!fence) {
+      const m = /^(`{3,}|~{3,})/.exec(trimmed);
+      if (m) {
+        fence = m[1][0];
+        continue;
+      }
+      // Remove inline code spans (`...` or ``...``)
+      out.push(line.replace(/(`+)[^`]*?\1/g, ""));
+    } else {
+      const closeRe = fence === "`" ? /^`{3,}\s*$/ : /^~{3,}\s*$/;
+      if (closeRe.test(trimmed)) {
+        fence = null;
+      }
+    }
+  }
+  return out.join("\n");
+}
+
 export function extractLocalLinks(body) {
   const links = [];
-  const stripped = body.replace(/```[\s\S]*?```/g, "");
-  const regex = /\[[^\]]+\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  const stripped = stripCodeBlocksAndSpans(body);
+  const regex = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
   let match;
   while ((match = regex.exec(stripped)) !== null) {
     const target = match[1];
@@ -70,6 +100,8 @@ export function extractLocalLinks(body) {
       !target.startsWith("http://") &&
       !target.startsWith("https://") &&
       !target.startsWith("mailto:") &&
+      !target.startsWith("tel:") &&
+      !target.startsWith("data:") &&
       !target.startsWith("#")
     ) {
       links.push(target.split("#")[0].split("?")[0]);
@@ -102,12 +134,14 @@ export function scanDocs(docsDir) {
     const raw = fs.readFileSync(filePath, "utf8");
     const relPath = path.relative(absRoot, filePath).replace(/\\/g, "/");
     const { meta, body } = parseFrontmatter(raw);
+    const baseName = path.basename(relPath);
     const fallbackTitle = path.basename(relPath, path.extname(relPath));
     const extracted = extractTitleAndSummary(body, fallbackTitle);
 
     const parts = relPath.split("/");
     const inferredSection = parts.length > 1 ? parts[0] : "Docs";
-    const isIndex = /^(readme|index)\.mdx?$/i.test(path.basename(relPath));
+    const isIndex = /^(readme|index)\.mdx?$/i.test(baseName);
+    const parsedPriority = meta.priority !== undefined ? Number(meta.priority) : (isIndex ? 100 : 10);
 
     return {
       filePath,
@@ -115,8 +149,8 @@ export function scanDocs(docsDir) {
       title: meta.title || extracted.title,
       summary: meta.description || extracted.summary || `Documentation page for ${relPath}`,
       section: meta.section || inferredSection,
-      priority: Number(meta.priority ?? (isIndex ? 100 : 10)),
-      optional: meta.optional === "true" || /(changelog|license|contributing)/i.test(relPath),
+      priority: Number.isFinite(parsedPriority) ? parsedPriority : (isIndex ? 100 : 10),
+      optional: meta.optional === "true" || (meta.optional !== "false" && OPTIONAL_BASENAME_RE.test(baseName)),
       body: body.trim(),
       tokens: estimateTokens(body),
       localLinks: extractLocalLinks(body)

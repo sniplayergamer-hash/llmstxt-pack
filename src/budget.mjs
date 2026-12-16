@@ -1,5 +1,5 @@
 /**
- * Deterministic, zero-dependency token estimator and budget partitioner.
+ * Deterministic, zero-dependency token estimator and strict budget partitioner.
  */
 export function estimateTokens(text) {
   if (!text) return 0;
@@ -11,6 +11,12 @@ export function estimateTokens(text) {
 }
 
 export function partitionByBudget(docs, maxTokens) {
+  if (maxTokens !== undefined && maxTokens !== null) {
+    if (typeof maxTokens !== "number" || !Number.isFinite(maxTokens) || !Number.isInteger(maxTokens) || maxTokens < 1) {
+      throw new RangeError(`maxTokens must be a positive integer, got: ${maxTokens}`);
+    }
+  }
+
   const core = [];
   const optional = [];
   let usedTokens = 0;
@@ -26,7 +32,7 @@ export function partitionByBudget(docs, maxTokens) {
       optional.push(doc);
       continue;
     }
-    if (maxTokens > 0 && usedTokens + doc.tokens > maxTokens && core.length > 0) {
+    if (maxTokens > 0 && usedTokens + doc.tokens > maxTokens) {
       optional.push({ ...doc, movedByBudget: true });
     } else {
       core.push(doc);

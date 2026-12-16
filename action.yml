@@ -25,7 +25,7 @@ inputs:
     required: false
     default: "true"
   check-drift:
-    description: "Fail if committed llms.txt is stale"
+    description: "Fail if committed llms.txt or llms-full.txt is stale"
     required: false
     default: "false"
 runs:
@@ -33,9 +33,17 @@ runs:
   steps:
     - name: Run llmstxt-pack
       shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_DOCS_DIR: ${{ inputs.docs-dir }}
+        INPUT_OUT_DIR: ${{ inputs.out-dir }}
+        INPUT_BASE_URL: ${{ inputs.base-url }}
+        INPUT_MAX_TOKENS: ${{ inputs.max-tokens }}
+        INPUT_CHECK_LINKS: ${{ inputs.check-links }}
+        INPUT_CHECK_DRIFT: ${{ inputs.check-drift }}
       run: |
-        FLAGS=""
-        if [ "${{ inputs.check-links }}" = "true" ]; then FLAGS="$FLAGS --check-links"; fi
-        if [ "${{ inputs.check-drift }}" = "true" ]; then FLAGS="$FLAGS --check"; fi
-        if [ -n "${{ inputs.base-url }}" ]; then FLAGS="$FLAGS --base-url ${{ inputs.base-url }}"; fi
-        node "${{ github.action_path }}/bin/llmstxt-pack.mjs" "${{ inputs.docs-dir }}" --out "${{ inputs.out-dir }}" --max-tokens "${{ inputs.max-tokens }}" $FLAGS
+        ARGS=("$INPUT_DOCS_DIR" "--out" "$INPUT_OUT_DIR" "--max-tokens" "$INPUT_MAX_TOKENS")
+        if [ "$INPUT_CHECK_LINKS" = "true" ]; then ARGS+=("--check-links"); fi
+        if [ "$INPUT_CHECK_DRIFT" = "true" ]; then ARGS+=("--check"); fi
+        if [ -n "$INPUT_BASE_URL" ]; then ARGS+=("--base-url" "$INPUT_BASE_URL"); fi
+        node "$ACTION_PATH/bin/llmstxt-pack.mjs" "${ARGS[@]}"
