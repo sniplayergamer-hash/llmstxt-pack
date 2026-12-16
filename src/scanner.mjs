@@ -17,21 +17,36 @@ const DOC_EXTS = new Set([".md", ".mdx"]);
 const OPTIONAL_BASENAME_RE = /^(changelog|changes|history|license|licence|contributing|code_of_conduct|security)(\.mdx?)?$/i;
 
 export function parseFrontmatter(raw) {
-  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (!match) return { meta: {}, body: raw };
+  const cleanRaw = typeof raw === "string" ? raw.replace(/^\uFEFF/, "") : "";
+  const match = cleanRaw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!match) return { meta: {}, body: cleanRaw };
 
   const meta = {};
-  for (const line of match[1].split(/\r?\n/)) {
+  const lines = match[1].split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     const idx = line.indexOf(":");
     if (idx === -1) continue;
     const key = line.slice(0, idx).trim().toLowerCase();
     let val = line.slice(idx + 1).trim();
-    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+
+    // Handle YAML folded (>, >-) and literal (|, |-) multi-line block scalars
+    if (/^[>|][+-]?$/.test(val)) {
+      const folded = val.startsWith(">");
+      const blockLines = [];
+      while (i + 1 < lines.length && (/^[ \t]+/.test(lines[i + 1]) || lines[i + 1].trim() === "")) {
+        i++;
+        blockLines.push(lines[i].trim());
+      }
+      val = folded
+        ? blockLines.filter(Boolean).join(" ").trim()
+        : blockLines.join("\n").trim();
+    } else if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
       val = val.slice(1, -1);
     }
     meta[key] = val;
   }
-  return { meta, body: raw.slice(match[0].length) };
+  return { meta, body: cleanRaw.slice(match[0].length) };
 }
 
 export function extractTitleAndSummary(body, fallbackTitle) {
@@ -60,10 +75,6 @@ export function extractTitleAndSummary(body, fallbackTitle) {
   return { title, summary };
 }
 
-/**
- * Strip fenced code blocks (``` and ~~~) and inline code spans (`...`)
- * so example Markdown links inside code are not treated as real links.
- */
 function stripCodeBlocksAndSpans(markdown) {
   const lines = markdown.split(/\r?\n/);
   const out = [];
@@ -104,7 +115,6 @@ export function extractLocalLinks(body) {
   const links = [];
   const stripped = stripCodeBlocksAndSpans(body);
 
-  // 1. Inline links and images: [text](target) and ![alt](target)
   const inlineRegex = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
   let match;
   while ((match = inlineRegex.exec(stripped)) !== null) {
@@ -114,7 +124,6 @@ export function extractLocalLinks(body) {
     }
   }
 
-  // 2. Reference-style link definitions: [ref]: target "optional title"
   const refDefRegex = /^[ \t]{0,3}\[(?!\^)[^\]]+\]:[ \t]*<?([^>\s]+)>?(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/gm;
   while ((match = refDefRegex.exec(stripped)) !== null) {
     const target = match[1];
@@ -163,7 +172,7 @@ export function scanDocs(docsDir) {
       filePath,
       relPath,
       title: meta.title || extracted.title,
-      summary: meta.description || extracted.summary || `Documentation page for ${relPath}`,
+      summary: (meta.description || extracted.summary || `Documentation page for ${relPath}`).replace(/\r?\n/g, " "),
       section: meta.section || inferredSection,
       priority: Number.isFinite(parsedPriority) ? parsedPriority : (isIndex ? 100 : 10),
       optional: meta.optional === "true" || (meta.optional !== "false" && OPTIONAL_BASENAME_RE.test(baseName)),

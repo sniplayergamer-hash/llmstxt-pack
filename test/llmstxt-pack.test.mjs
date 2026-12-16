@@ -175,3 +175,30 @@ test("link checker ignores Markdown footnote definitions like [^1]: Footnote tex
   const broken = checkBrokenLinks(docs, dir);
   assert.deepEqual(broken, []);
 });
+test("handles UTF-8 BOM and multi-line YAML description: > frontmatter cleanly", () => {
+  const dir = makeTmpDir();
+  fs.writeFileSync(
+    path.join(dir, "guide.md"),
+    "\uFEFF---\ntitle: BOM Guide\ndescription: >\n  First line of summary\n  and second line.\n---\n# Heading\n\nBody text.\n",
+    "utf8"
+  );
+  const docs = scanDocs(dir);
+  assert.equal(docs[0].title, "BOM Guide");
+  assert.equal(docs[0].summary, "First line of summary and second line.");
+});
+
+test("percent-encodes filenames containing spaces in generated llms.txt links", () => {
+  const dir = makeTmpDir();
+  fs.writeFileSync(path.join(dir, "my guide.md"), "# My Guide\n\nSpaced filename.\n", "utf8");
+  const docs = scanDocs(dir);
+  const res = generateLlmsFiles(docs, { title: "Demo", summary: "Demo." });
+  assert.match(res.llmsTxt, /\[My Guide\]\(my%20guide\.md\)/);
+});
+
+test("exits with clean 1-line error message instead of stack trace when docs directory does not exist", () => {
+  const missing = path.join(os.tmpdir(), "definitely-nonexistent-docs-dir-xyz-999");
+  const res = spawnSync(process.execPath, [BIN_PATH, missing], { encoding: "utf8" });
+  assert.notEqual(res.status, 0);
+  assert.match(res.stderr, /^Error: Docs directory not found:/);
+  assert.ok(!res.stderr.includes("    at "), "Should not dump raw stack trace");
+});

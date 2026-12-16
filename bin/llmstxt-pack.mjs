@@ -101,7 +101,13 @@ Options:
   }
 
   const started = Date.now();
-  const docs = scanDocs(opts.docsDir);
+  let docs;
+  try {
+    docs = scanDocs(opts.docsDir);
+  } catch (err) {
+    console.error(Error: ${err.message});
+    process.exit(1);
+  }
   if (docs.length === 0) {
     console.error("No Markdown (.md/.mdx) files found.");
     process.exit(1);
